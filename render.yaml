@@ -17,15 +17,9 @@ services:
       - key: SEED_DEMO_DATA
         value: "false"
       - key: FRONTEND_BASE_URL
-        fromService:
-          name: sip-social-web
-          type: web
-          property: host
+        value: https://sip-social-web.onrender.com
       - key: CORS_ORIGINS
-        fromService:
-          name: sip-social-web
-          type: web
-          property: host
+        value: https://sip-social-web.onrender.com
       - key: RUNTIME_UPLOAD_DIR
         value: /opt/render/project/src/backend/uploads/runtime
 
