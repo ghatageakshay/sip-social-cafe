@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+.venv/
+venv/
+
+# Frontend build and environment
+frontend/dist/
+frontend/.env
+frontend/.chrome-check*/
+
+# Backend environment and caches
+backend/.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Runtime uploads (keep versioned menu catalog assets)
+/backend/uploads/*
+!/backend/uploads/menu-images/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
