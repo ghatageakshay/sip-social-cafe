@@ -35,8 +35,5 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_BASE_URL
-        fromService:
-          name: sip-social-api
-          type: web
-          property: host
+        value: https://sip-social-api.onrender.com
 
