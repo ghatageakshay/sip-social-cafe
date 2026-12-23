@@ -3,19 +3,13 @@ services:
     name: sip-social-api
     runtime: python
     rootDir: backend
-    plan: starter
+    plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
-    disk:
-      name: cafe-uploads
-      mountPath: /var/data/uploads/runtime
-      sizeGB: 1
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: sip-social-db
-          property: connectionString
+        sync: false
       - key: CAFE_NAME
         value: Sip & Social
       - key: JWT_SECRET_KEY
@@ -33,7 +27,7 @@ services:
           type: web
           property: host
       - key: RUNTIME_UPLOAD_DIR
-        value: /var/data/uploads/runtime
+        value: /opt/render/project/src/backend/uploads/runtime
 
   - type: web
     name: sip-social-web
@@ -52,8 +46,3 @@ services:
           type: web
           property: host
 
-databases:
-  - name: sip-social-db
-    plan: basic-256mb
-    databaseName: sip_social
-    user: sip_social

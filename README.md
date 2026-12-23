@@ -108,17 +108,18 @@ The customer can request a bill after the order is served. Staff generate the bi
 - `Base.metadata.create_all` creates missing tables at startup. This project does not currently configure database migrations.
 - The WebSocket manager stores connections in process memory. Multi-worker deployments need shared pub/sub infrastructure.
 
-## Deploy to Render
+## Deploy for free
 
-The repository includes a root-level [`render.yaml`](render.yaml) Blueprint that defines the static frontend, FastAPI service, PostgreSQL database, and a persistent disk for newly uploaded menu images. The API remains a single instance because WebSocket connections are held in process memory.
+The [`render.yaml`](render.yaml) Blueprint uses a free Render static site and free Render web service with an external PostgreSQL database. Create a free Neon Postgres project, then paste its connection string into Render's `DATABASE_URL` prompt. Neon currently lists a no-cost plan with 1 GB storage and 100 compute hours per month per project. Its quotas apply, so monitor the project usage. Render's own free Postgres is not used because it expires after 30 days. See [Render's free service limits](https://render.com/docs/free) and [Neon's free plan](https://neon.com/docs/introduction/plans).
 
-1. Push this repository to GitHub and choose **New → Blueprint** in Render.
-2. Connect the repository and select `render.yaml`.
-3. Review the resource plans and current pricing before creating the Blueprint. The API service, persistent upload disk, and PostgreSQL plan in the file are paid resources.
-4. Enter a long random value for `JWT_SECRET_KEY` when prompted. The frontend URL is wired into the API's CORS and QR settings by the Blueprint.
-5. Deploy the Blueprint, then open the static site URL and test a customer menu, team sign-in, order updates, and an uploaded image.
+1. Push this repository to GitHub.
+2. Create a free PostgreSQL project in Neon and copy its connection string.
+3. In Render, choose **New → Blueprint** and connect this repository.
+4. Review that the API service uses the **Free** plan. Enter the Neon connection string for `DATABASE_URL` and a strong random value for `JWT_SECRET_KEY` when prompted.
+5. Deploy, then set up the frontend and API from the generated Render URLs. The Blueprint wires the API hostname into the frontend and the frontend hostname into the API's CORS and QR settings.
+6. Verify `/health`, sign in, and try an order and its status updates.
 
-The frontend build receives the API hostname automatically. The API reads the managed database connection from `DATABASE_URL`; local development can continue using the `DB_*` values. Runtime uploads are written to the persistent disk, while versioned menu catalog images remain in the repository. Render's filesystem is otherwise ephemeral, so keep uploaded photos on the configured disk or move them to object storage if the app later needs multiple API instances. See [Render Blueprints](https://render.com/docs/blueprint-spec) and [persistent disks](https://render.com/docs/disks).
+All catalog photos in `backend/uploads/menu-images/` are part of the repository and deploy with the API. The free Render filesystem is ephemeral and cannot attach a persistent disk, so photos uploaded later through admin tools can disappear after a restart or sleep. Keep menu photos in the committed catalog for this free setup. Render free services also spin down when idle and can take about a minute to wake. Neon can suspend database compute after its free monthly quota is used. This setup is suitable for a demo; it does not promise uninterrupted production availability or durable runtime uploads.
 
 ## Useful commands
 
