@@ -1,23 +1,46 @@
-# Nukkad Cafe · QR ordering and operations
+# Sip & Social Cafe Management
 
-A connected desi café prototype built with React, Vite, FastAPI, SQLAlchemy, PostgreSQL and FastAPI WebSockets. Nukkad Cafe serves chai, chaat and Indian street-food favourites. Guests order from a table QR without an account. Staff manage orders and bills, kitchen staff update preparation, and administrators manage menu, tables, staff and operating records.
+A cafe ordering and operations app with QR table ordering, live order tracking, kitchen workflow, billing, and admin tools. Customers can browse the menu and order without signing in. Staff accept and serve orders, kitchen staff update preparation status, and administrators manage menu items, tables, team accounts, bills, and sales analytics.
 
-## Project layout
+## Features
+
+- Table selection page and QR based customer menus
+- Menu search, category navigation, item customization, and cart checkout
+- Live order status updates over WebSockets
+- Customer cancellation while an order is **Placed** or **Accepted**; cancellation is unavailable once preparation starts
+- Staff order acceptance and rejection, ready order service, bill generation, payment recording, and printable receipts
+- Kitchen dashboard for moving accepted orders through **Preparing** and **Ready**
+- Admin tools for menu, image uploads, categories, table QR codes, staff, order history, and bills
+- Sales analytics for 7, 30, or 90 days, including paid sales, order volume, daily activity, and top dishes
+
+## Project structure
 
 ```text
-frontend/src/        React routes, role workspaces, API client and shared UI
-backend/app/         FastAPI routers, services, repositories, schemas and models
-backend/app/db/      Database session, metadata and development seed
-docs/                Architecture and workflow notes
+frontend/      React, Vite, customer pages, and staff/admin dashboards
+backend/       FastAPI, SQLAlchemy models, API routers, and services
+backend/app/db Seed and database setup
+docs/          API notes and system architecture
 ```
+
+## Requirements
+
+- Python with pip
+- Node.js and npm
+- PostgreSQL
 
 ## Run locally
 
-### PostgreSQL and backend
+Open two PowerShell terminals from the project folder.
 
-1. Create a PostgreSQL database and copy `backend/.env.example` to `backend/.env`.
-2. Set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` for your local database. Keep `SEED_DEMO_DATA=true` for a fresh demo database. Set it to `false` outside development.
-3. Create and activate a virtual environment, install packages, and run FastAPI:
+### 1. Configure PostgreSQL and start the backend
+
+Create a PostgreSQL database, then configure the backend environment:
+
+```powershell
+Copy-Item backend/.env.example backend/.env
+```
+
+Edit `backend/.env` and set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` for your database. Keep `SEED_DEMO_DATA=true` for a local demo database.
 
 ```powershell
 cd backend
@@ -27,23 +50,24 @@ python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --reload --env-file .env
 ```
 
-The API is at `http://localhost:8000`; interactive API documentation is at `/docs` and the health endpoint is `/health`. Tables are created from SQLAlchemy metadata when the app starts. Demo accounts, sample orders and tables are initially seeded when their tables are empty. With `SEED_DEMO_DATA=true`, the starter menu is refreshed to the Nukkad street-food menu at startup while preserving historical order-item snapshots. Set it to `false` outside development.
+The API runs at `http://localhost:8000`. Open `http://localhost:8000/docs` for the interactive API reference and `http://localhost:8000/health` for the health check.
 
-### Frontend
+### 2. Start the frontend
 
-Copy `frontend/.env.example` to `frontend/.env` if the API is not at its default URL, then:
+In a second terminal, from the project folder:
 
 ```powershell
+Copy-Item frontend/.env.example frontend/.env
 cd frontend
 npm install
 npm run dev
 ```
 
-Vite serves the app at `http://localhost:5173`. The frontend reads `VITE_API_BASE_URL` from its environment file.
+Open `http://localhost:5173`. `VITE_API_BASE_URL` defaults to `http://localhost:8000` and can be changed in `frontend/.env`.
 
-## Development demo accounts
+## Local demo accounts
 
-Seeded credentials are for local development only:
+When demo seeding is enabled, these accounts are created for local development:
 
 | Role | Email | Password |
 | --- | --- | --- |
@@ -52,32 +76,47 @@ Seeded credentials are for local development only:
 | Staff | `staff2@fablecafe.com` | `Staff@123` |
 | Kitchen | `kitchen@fablecafe.com` | `Kitchen@123` |
 
-The seed includes 10 tables, six categories, 28 menu items and sample orders in several workflow states. Change the JWT secret and disable demo seeding outside local development. Do not use these passwords in a deployed environment. If your local `.env` already sets `CAFE_NAME`, set it to `Nukkad Cafe` too.
+These are demo credentials. Change them and use a strong `JWT_SECRET_KEY` before deploying. Do not commit either `.env` file.
 
-## Main workflow
+## App routes
 
-1. Open a seeded table such as `/menu/TBL-05` or scan the QR generated by an administrator.
-2. Browse and customize items, place an order, then follow its status at the order link.
-3. Staff sign in at `/login`, accept or reject placed orders, then serve ready orders.
-4. Kitchen staff sign in and move accepted orders through Preparing and Ready.
-5. After an order is served, the guest can request its bill. Staff generate the bill, record Cash, Counter or simulated Online payment, and print the receipt. Payment completes the order.
-6. Administrators can manage menu items, tables and QR codes, staff, order history and bills from `/admin/dashboard`.
+| Route | Purpose |
+| --- | --- |
+| `/` | Choose a table |
+| `/menu/:tableId` | Customer menu and ordering |
+| `/order/:orderId?table=:qrId` | Track an order |
+| `/bill/:tableId` | View table bills |
+| `/login` | Team sign in |
+| `/staff/dashboard` | Staff overview |
+| `/staff/orders` | Manage orders |
+| `/staff/billing` | Bills and payments |
+| `/kitchen/dashboard` | Kitchen order workflow |
+| `/admin/dashboard` | Administration and sales analytics |
 
-## Architecture and API
+## Order workflow
 
-See [system architecture](docs/system_architecture.md) and the [API reference](docs/api.md). FastAPI routes are grouped under `/api/customer`, `/api/auth`, `/api/staff`, `/api/kitchen`, `/api/billing` and `/api/admin`. OpenAPI details are available at `/docs` while the backend is running.
+Orders move through **Placed → Accepted → Preparing → Ready → Served → Completed**. Staff can reject a placed order. Customers can cancel a placed or accepted order; the kitchen start action moves an accepted order into **Preparing**, after which customer cancellation is disabled. Status updates are sent to the customer, staff, and kitchen views in real time.
 
-Customer order and bill endpoints take the table QR identifier and check order ownership. Staff, kitchen and admin APIs require bearer JWT access with role checks. The status path is `PLACED → ACCEPTED → PREPARING → READY → SERVED → COMPLETED`; rejection and cancellation are terminal alternatives. Bill generation requires a served order.
+The customer can request a bill after the order is served. Staff generate the bill and record the payment method. Online payment is currently simulated.
 
-The in-memory WebSocket manager broadcasts order and bill events to staff, kitchen and the matching table. It supports a single backend process; multi-worker deployments need shared pub/sub such as Redis. Menu images are stored locally in `backend/uploads/` by default; Cloudinary credentials are optional configuration for a future storage adapter.
+## Configuration and data
 
-## Known prototype limits
+- `backend/.env.example` documents backend and PostgreSQL settings.
+- `frontend/.env.example` documents the API base URL.
+- Uploaded menu images are served from `backend/uploads/`. The menu catalog images in `backend/uploads/menu-images/` are versioned with the project; runtime uploads are ignored by Git.
+- `SEED_DEMO_DATA=true` runs the development seed at startup. Set it to `false` where demo data should not be created or refreshed.
+- `Base.metadata.create_all` creates missing tables at startup. This project does not currently configure database migrations.
+- The WebSocket manager stores connections in process memory. Multi-worker deployments need shared pub/sub infrastructure.
 
-- Online payment is simulated; no payment provider is contacted.
-- Startup uses `Base.metadata.create_all`; schema migrations are not configured yet.
-- The current model creates one bill per order, so multiple orders at one table have separate bills.
-- API and workflow verification should be run against a configured PostgreSQL instance; frontend production build can run with `npm run build`.
+## Useful commands
 
-## Screenshots
+```powershell
+# Frontend production build
+cd frontend
+npm run build
 
-Add screenshots of the customer menu, staff orders, kitchen display, billing receipt and admin workspace here.
+# Frontend lint
+npm run lint
+```
+
+See [system architecture](docs/system_architecture.md) and the [API reference](docs/api.md) for more detail.
