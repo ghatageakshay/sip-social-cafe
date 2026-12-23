@@ -255,9 +255,9 @@ async def admin_upload_menu_image(
     if len(content) > 5 * 1024 * 1024:
         raise BadRequestError("Image must be smaller than 5 MB.")
     filename = f"menu-{secrets.token_hex(8)}{ext}"
-    dest = settings.UPLOAD_DIR / filename
+    dest = settings.RUNTIME_UPLOAD_DIR / filename
     dest.write_bytes(content)
-    return {"image_url": f"/uploads/{filename}", "storage": "local"}
+    return {"image_url": f"/uploads/runtime/{filename}", "storage": "local"}
 
 
 # ---------- Tables & QR ----------

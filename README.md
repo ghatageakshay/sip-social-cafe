@@ -108,6 +108,18 @@ The customer can request a bill after the order is served. Staff generate the bi
 - `Base.metadata.create_all` creates missing tables at startup. This project does not currently configure database migrations.
 - The WebSocket manager stores connections in process memory. Multi-worker deployments need shared pub/sub infrastructure.
 
+## Deploy to Render
+
+The repository includes a root-level [`render.yaml`](render.yaml) Blueprint that defines the static frontend, FastAPI service, PostgreSQL database, and a persistent disk for newly uploaded menu images. The API remains a single instance because WebSocket connections are held in process memory.
+
+1. Push this repository to GitHub and choose **New → Blueprint** in Render.
+2. Connect the repository and select `render.yaml`.
+3. Review the resource plans and current pricing before creating the Blueprint. The API service, persistent upload disk, and PostgreSQL plan in the file are paid resources.
+4. Enter a long random value for `JWT_SECRET_KEY` when prompted. The frontend URL is wired into the API's CORS and QR settings by the Blueprint.
+5. Deploy the Blueprint, then open the static site URL and test a customer menu, team sign-in, order updates, and an uploaded image.
+
+The frontend build receives the API hostname automatically. The API reads the managed database connection from `DATABASE_URL`; local development can continue using the `DB_*` values. Runtime uploads are written to the persistent disk, while versioned menu catalog images remain in the repository. Render's filesystem is otherwise ephemeral, so keep uploaded photos on the configured disk or move them to object storage if the app later needs multiple API instances. See [Render Blueprints](https://render.com/docs/blueprint-spec) and [persistent disks](https://render.com/docs/disks).
+
 ## Useful commands
 
 ```powershell

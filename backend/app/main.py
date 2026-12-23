@@ -43,7 +43,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Serve locally uploaded menu item images
+# Runtime uploads use a separately mountable directory. Mount it first so the
+# more specific route takes precedence over the catalog asset directory.
+app.mount(
+    "/uploads/runtime",
+    StaticFiles(directory=str(settings.RUNTIME_UPLOAD_DIR)),
+    name="runtime-uploads",
+)
 app.mount("/uploads", StaticFiles(directory=str(settings.UPLOAD_DIR)), name="uploads")
 
 # Register all application routers
