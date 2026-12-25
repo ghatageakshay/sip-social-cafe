@@ -21,6 +21,8 @@ export const customerApi = {
 
 export const staffApi = {
   getOrders: (params = {}) => api.get('/api/staff/orders', { params }).then((r) => r.data),
+  getAssignableStaff: () => api.get('/api/staff/assignable-staff').then((r) => r.data),
+  assignOrder: (orderId, staff_id, auto_assign = false) => api.put(`/api/staff/orders/${orderId}/assignment`, { staff_id, auto_assign }).then((r) => r.data),
   getOrder: (orderId) => api.get(`/api/staff/orders/${orderId}`).then((r) => r.data),
   acceptOrder: (orderId) => api.patch(`/api/staff/orders/${orderId}/accept`).then((r) => r.data),
   rejectOrder: (orderId, reason) => api.patch(`/api/staff/orders/${orderId}/reject`, { reason }).then((r) => r.data),

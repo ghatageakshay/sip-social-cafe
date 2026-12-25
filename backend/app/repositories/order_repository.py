@@ -4,7 +4,7 @@ from typing import Optional
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.models.order import Order, OrderItem, OrderStatus, OrderStatusHistory
+from app.models.order import Order, OrderItem, OrderStaffAssignment, OrderStatus, OrderStatusHistory
 
 
 class OrderRepository:
@@ -17,6 +17,7 @@ class OrderRepository:
             joinedload(Order.items),
             joinedload(Order.history).joinedload(OrderStatusHistory.actor),
             joinedload(Order.bill),
+            joinedload(Order.staff_assignment).joinedload(OrderStaffAssignment.staff),
         )
 
     def get_by_id(self, order_id: int) -> Optional[Order]:

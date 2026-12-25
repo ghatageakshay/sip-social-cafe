@@ -94,6 +94,20 @@ class Order(Base):
     bill: Mapped[Optional["Bill"]] = relationship(
         back_populates="order", uselist=False, cascade="all, delete-orphan"
     )
+    staff_assignment: Mapped[Optional["OrderStaffAssignment"]] = relationship(
+        back_populates="order", uselist=False, cascade="all, delete-orphan"
+    )
+
+
+class OrderStaffAssignment(Base):
+    __tablename__ = "order_staff_assignments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), unique=True, index=True)
+    staff_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    order: Mapped["Order"] = relationship(back_populates="staff_assignment")
+    staff: Mapped["User"] = relationship()
 
 
 class OrderItem(Base):

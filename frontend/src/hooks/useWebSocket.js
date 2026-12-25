@@ -18,7 +18,7 @@ export function useWebSocket(path, { enabled = true, onMessage } = {}) {
     const connect = () => {
       if (unmounted) return
       const separator = path.includes('?') ? '&' : '?'
-      const token = path.startsWith('/ws/staff') || path.startsWith('/ws/kitchen') ? localStorage.getItem('fable_auth_token') : ''
+      const token = path.startsWith('/ws/staff') || path.startsWith('/ws/kitchen') ? sessionStorage.getItem('fable_auth_token') : ''
       const url = `${WS_BASE_URL}${path}${token ? `${separator}token=${encodeURIComponent(token)}` : ''}`
       try {
         ws = new WebSocket(url)

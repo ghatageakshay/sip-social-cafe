@@ -123,6 +123,8 @@ def serialize_order(order: Order) -> OrderResponse:
             )
             for h in order.history
         ],
+        assigned_staff_id=order.staff_assignment.staff_id if order.staff_assignment else None,
+        assigned_staff_name=order.staff_assignment.staff.full_name if order.staff_assignment and order.staff_assignment.staff else None,
         bill=bill_summary,
     )
 

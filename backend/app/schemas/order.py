@@ -22,6 +22,11 @@ class RejectOrderRequest(BaseModel):
     reason: str = Field(..., min_length=2, max_length=300)
 
 
+class StaffAssignmentRequest(BaseModel):
+    staff_id: Optional[int] = Field(None, ge=1)
+    auto_assign: bool = False
+
+
 class OrderItemResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -95,6 +100,8 @@ class OrderResponse(BaseModel):
     updated_at: datetime
     items: list[OrderItemResponse] = []
     history: list[OrderStatusHistoryResponse] = []
+    assigned_staff_id: Optional[int] = None
+    assigned_staff_name: Optional[str] = None
     bill: Optional[OrderBillSummary] = None
 
     @field_serializer("subtotal", "tax_amount", "total_amount")

@@ -2,10 +2,23 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { authApi } from '../api/services'
 
 const AuthContext = createContext(null)
+const TOKEN_KEY = 'fable_auth_token'
+
+function getSessionToken() {
+  const sessionToken = sessionStorage.getItem(TOKEN_KEY)
+  if (sessionToken) return sessionToken
+  // Migrate a token from the previous shared storage once, then keep this tab isolated.
+  const legacyToken = localStorage.getItem(TOKEN_KEY)
+  if (legacyToken) {
+    sessionStorage.setItem(TOKEN_KEY, legacyToken)
+    localStorage.removeItem(TOKEN_KEY)
+  }
+  return legacyToken || ''
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
-  const [token, setToken] = useState(() => localStorage.getItem('fable_auth_token') || '')
+  const [token, setToken] = useState(getSessionToken)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -20,7 +33,7 @@ export function AuthProvider({ children }) {
         if (active) setUser(me)
       })
       .catch(() => {
-        localStorage.removeItem('fable_auth_token')
+        sessionStorage.removeItem(TOKEN_KEY)
         if (active) {
           setToken('')
           setUser(null)
@@ -36,14 +49,14 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     const data = await authApi.login(email, password)
-    localStorage.setItem('fable_auth_token', data.access_token)
+    sessionStorage.setItem(TOKEN_KEY, data.access_token)
     setToken(data.access_token)
     setUser(data.user)
     return data.user
   }
 
   const logout = () => {
-    localStorage.removeItem('fable_auth_token')
+    sessionStorage.removeItem(TOKEN_KEY)
     setToken('')
     setUser(null)
   }

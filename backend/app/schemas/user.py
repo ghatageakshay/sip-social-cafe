@@ -35,6 +35,10 @@ class UserResponse(BaseModel):
     role: str
     is_active: bool
     created_at: datetime
+    is_available: Optional[bool] = None
+    active_orders: Optional[int] = None
+    queued_orders: Optional[int] = None
+    expected_available_at: Optional[datetime] = None
 
 
 class TokenResponse(BaseModel):

@@ -1,7 +1,7 @@
 from app.models.billing import Bill, PaymentMethod, PaymentStatus
 from app.models.category import Category
 from app.models.menu import MenuItem
-from app.models.order import ALLOWED_TRANSITIONS, Order, OrderItem, OrderStatus, OrderStatusHistory
+from app.models.order import ALLOWED_TRANSITIONS, Order, OrderItem, OrderStaffAssignment, OrderStatus, OrderStatusHistory
 from app.models.table import CafeTable
 from app.models.user import User, UserRole
 
@@ -15,6 +15,7 @@ __all__ = [
     "OrderItem",
     "OrderStatus",
     "OrderStatusHistory",
+    "OrderStaffAssignment",
     "ALLOWED_TRANSITIONS",
     "Bill",
     "PaymentStatus",

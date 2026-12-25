@@ -78,7 +78,29 @@ export default function AdminDashboard() {
 
   return <main className="page admin-page"><header className="admin-heading"><div><p className="eyebrow">SIP &amp; SOCIAL · ADMINISTRATION</p><h1>Operations control</h1></div><div className="admin-heading-actions"><span className="admin-welcome">{user?.full_name}</span><Link className="button ghost" to="/staff/dashboard"><ClipboardList size={15} /> Staff</Link><Link className="button ghost" to="/kitchen/dashboard"><ChefHat size={15} /> Kitchen</Link><button className="button ghost" onClick={() => { logout(); navigate('/login') }}><LogOut size={15} /> Sign out</button></div></header>
     <nav className="filters">{tabs.map((name) => <button className={tab === name ? 'active' : ''} key={name} onClick={() => setTab(name)}>{name}</button>)}</nav>{error && <p role="alert" className="error-message">{error}</p>}{busy && <p className="muted">Saving changes…</p>}
-    {tab === 'Overview' && <><div className="stats-grid">{[['Total orders', dashboard?.total_orders], ['Active orders', dashboard?.active_orders], ['Completed', dashboard?.completed_orders], ['Revenue', money(dashboard?.total_revenue)], ['Pending bills', dashboard?.pending_bills], ['Popular items', dashboard?.popular_items?.length]].map(([label, value]) => <article className="stat-card" key={label}><span>{label}</span><strong>{value ?? '—'}</strong></article>)}</div><div className="panel"><div className="panel-heading"><h3>Popular menu items</h3></div><div className="table-wrap"><table><thead><tr><th>Item</th><th>Orders</th></tr></thead><tbody>{(dashboard?.popular_items || []).map((item, index) => <tr key={`${item.item_name}-${index}`}><td>{item.item_name}</td><td>{item.quantity_sold}</td></tr>)}</tbody></table></div></div></>}
+    {tab === 'Overview' && <>
+      <section className="operations-overview">
+        <header className="operations-overview-head">
+          <div><span className="eyebrow">TODAY'S OPERATIONS</span><h2>Cafe overview</h2><p>A quick view of orders, revenue and active resources.</p></div>
+          <button className="button ghost" type="button" onClick={load}>Refresh overview</button>
+        </header>
+        <div className="operations-kpis">
+          {[['Total orders', dashboard?.total_orders], ['Active orders', dashboard?.active_orders], ['Completed', dashboard?.completed_orders], ['Paid revenue', money(dashboard?.total_revenue)], ['Pending bills', dashboard?.pending_bills], ['Active tables', dashboard?.total_tables], ['Active menu items', dashboard?.active_menu_items], ['Active team', dashboard?.active_staff]].map(([label, value]) => <article className="operations-kpi" key={label}><span>{label}</span><strong>{value ?? '—'}</strong></article>)}
+        </div>
+      </section>
+      <div className="operations-detail-grid">
+        <div className="panel operations-panel">
+          <div className="panel-heading"><h3>Popular menu items</h3></div>
+          <div className="table-wrap operations-table"><table><thead><tr><th>Item</th><th>Qty sold</th><th>Revenue</th></tr></thead><tbody>{(dashboard?.popular_items || []).map((item, index) => <tr key={`${item.item_name}-${index}`}><td>{item.item_name}</td><td>{item.quantity_sold}</td><td>{money(item.revenue)}</td></tr>)}</tbody></table>{!(dashboard?.popular_items || []).length && <p className="analytics-empty">No item sales recorded yet.</p>}</div>
+        </div>
+        <div className="panel operations-panel operations-status">
+          <div className="panel-heading"><h3>Order status</h3></div>
+          {Object.keys(dashboard?.status_breakdown || {}).length
+            ? Object.entries(dashboard.status_breakdown).map(([status, count]) => <div className="operations-status-row" key={status}><span>{status}</span><strong>{count}</strong></div>)
+            : <p className="analytics-empty">No orders recorded yet.</p>}
+        </div>
+      </div>
+    </>}
     {tab === 'Sales analytics' && <section className="analytics-dashboard">
       <header className="analytics-heading"><div><span className="eyebrow">BUSINESS PERFORMANCE</span><h2>Sales overview</h2><p>Track paid revenue, order volume and best selling dishes.</p></div><label>Reporting period<select value={analyticsDays} onChange={(event) => setAnalyticsDays(Number(event.target.value))}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></label></header>
       <div className="analytics-kpis"><article><span><CircleDollarSign /> Collected sales</span><strong>{money(analytics?.total_sales)}</strong><small>Paid bills in this period</small></article><article><span><ShoppingBag /> Orders</span><strong>{analytics?.orders ?? '—'}</strong><small>Excludes cancelled and rejected</small></article><article><span><ReceiptText /> Paid bills</span><strong>{analytics?.paid_bills ?? '—'}</strong><small>Completed payments</small></article><article><span><TrendingUp /> Average bill</span><strong>{money(analytics?.paid_bills ? analytics.total_sales / analytics.paid_bills : 0)}</strong><small>Sales divided by paid bills</small></article></div>

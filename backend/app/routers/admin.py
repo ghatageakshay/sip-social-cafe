@@ -130,11 +130,17 @@ def get_sales_analytics(
         day = start_day + timedelta(days=offset)
         daily[day.isoformat()] = {"date": day.isoformat(), "sales": 0.0, "orders": 0}
     for bill in paid_bills:
-        day = bill.paid_at.date().isoformat()
+        paid_at = bill.paid_at
+        if paid_at.tzinfo is None:
+            paid_at = paid_at.replace(tzinfo=timezone.utc)
+        day = paid_at.astimezone(timezone.utc).date().isoformat()
         if day in daily:
             daily[day]["sales"] += float(bill.total_amount)
     for order in orders:
-        day = order.created_at.date().isoformat()
+        created_at = order.created_at
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        day = created_at.astimezone(timezone.utc).date().isoformat()
         if day in daily and order.status not in {OrderStatus.CANCELLED.value, OrderStatus.REJECTED.value}:
             daily[day]["orders"] += 1
     item_rows = db.execute(

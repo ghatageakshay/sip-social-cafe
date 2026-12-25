@@ -13,7 +13,7 @@ export const api = axios.create({
 })
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('fable_auth_token')
+  const token = sessionStorage.getItem('fable_auth_token')
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
