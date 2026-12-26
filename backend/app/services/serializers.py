@@ -49,16 +49,31 @@ def serialize_menu_item(item: MenuItem) -> MenuItemResponse:
 
 
 def serialize_table(table: CafeTable, active_orders_count: int = 0) -> TableResponse:
+    activation_status = getattr(table, "activation_status", None) or "IDLE"
+    if not table.is_active:
+        current_status = "Inactive"
+    elif active_orders_count > 0:
+        current_status = "Occupied"
+    elif activation_status == "PENDING":
+        current_status = "Awaiting Approval"
+    elif activation_status == "APPROVED":
+        current_status = "Activated"
+    else:
+        current_status = "Available"
+
     return TableResponse(
         id=table.id,
         table_number=table.table_number,
         qr_code_identifier=table.qr_code_identifier,
         capacity=table.capacity,
         is_active=table.is_active,
+        activation_status=activation_status,
+        activation_requested_at=getattr(table, "activation_requested_at", None),
+        activated_at=getattr(table, "activated_at", None),
         created_at=table.created_at,
         qr_url=f"{settings.FRONTEND_BASE_URL}/menu/{table.qr_code_identifier}",
         active_orders_count=active_orders_count,
-        current_status="Occupied" if active_orders_count > 0 else ("Available" if table.is_active else "Inactive"),
+        current_status=current_status,
     )
 
 

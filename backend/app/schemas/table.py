@@ -24,6 +24,9 @@ class TableResponse(BaseModel):
     qr_code_identifier: str
     capacity: int
     is_active: bool
+    activation_status: str = "IDLE"
+    activation_requested_at: Optional[datetime] = None
+    activated_at: Optional[datetime] = None
     created_at: datetime
     qr_url: Optional[str] = None
     active_orders_count: int = 0

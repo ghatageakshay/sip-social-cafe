@@ -1,7 +1,8 @@
 from typing import Any
 
 from app.models.order import Order
-from app.services.serializers import serialize_bill, serialize_order
+from app.models.table import CafeTable
+from app.services.serializers import serialize_bill, serialize_order, serialize_table
 from app.websocket.manager import manager
 
 
@@ -44,3 +45,9 @@ def notify_bill_updated(bill, event: str) -> None:
         manager.schedule(
             manager.broadcast_table(bill.order.table.qr_code_identifier, event, payload)
         )
+
+
+def notify_table_updated(table: CafeTable, event: str, active_orders_count: int = 0) -> None:
+    payload = serialize_table(table, active_orders_count).model_dump(mode="json")
+    manager.schedule(manager.broadcast_staff(event, payload))
+    manager.schedule(manager.broadcast_table(table.qr_code_identifier, event, payload))

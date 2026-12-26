@@ -6,9 +6,12 @@ export const authApi = {
 }
 
 export const customerApi = {
+  getBillSettings: () => api.get('/api/customer/bill-settings').then((r) => r.data),
   getCategories: () => api.get('/api/customer/menu/categories').then((r) => r.data),
   getMenu: (params = {}) => api.get('/api/customer/menu', { params }).then((r) => r.data),
   getTable: (qrId) => api.get(`/api/customer/tables/${encodeURIComponent(qrId)}`).then((r) => r.data),
+  requestTableActivation: (qrId) =>
+    api.post(`/api/customer/tables/${encodeURIComponent(qrId)}/request-activation`).then((r) => r.data),
   getTableOrders: (qrId) => api.get(`/api/customer/tables/${encodeURIComponent(qrId)}/orders`).then((r) => r.data),
   placeOrder: (payload) => api.post('/api/customer/orders', payload).then((r) => r.data),
   getOrder: (orderId, qrId) =>
@@ -28,6 +31,9 @@ export const staffApi = {
   rejectOrder: (orderId, reason) => api.patch(`/api/staff/orders/${orderId}/reject`, { reason }).then((r) => r.data),
   serveOrder: (orderId) => api.patch(`/api/staff/orders/${orderId}/serve`).then((r) => r.data),
   getTables: () => api.get('/api/staff/tables').then((r) => r.data),
+  approveTable: (tableId) => api.patch(`/api/staff/tables/${tableId}/approve`).then((r) => r.data),
+  declineTable: (tableId) => api.patch(`/api/staff/tables/${tableId}/decline`).then((r) => r.data),
+  resetTable: (tableId) => api.patch(`/api/staff/tables/${tableId}/reset`).then((r) => r.data),
 }
 
 export const kitchenApi = {
@@ -71,4 +77,6 @@ export const adminApi = {
   updateStaff: (id, payload) => api.put(`/api/admin/staff/${id}`, payload).then((r) => r.data),
   listOrders: (params = {}) => api.get('/api/admin/orders', { params }).then((r) => r.data),
   listBills: (params = {}) => api.get('/api/admin/bills', { params }).then((r) => r.data),
+  getBillSettings: () => api.get('/api/admin/bill-settings').then((r) => r.data),
+  updateBillSettings: (payload) => api.put('/api/admin/bill-settings', payload).then((r) => r.data),
 }

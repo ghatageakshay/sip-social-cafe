@@ -53,6 +53,10 @@ class OrderService:
             raise NotFoundError("Invalid QR code. This table could not be found.")
         if not table.is_active:
             raise BadRequestError(f"{table.table_number} is currently inactive. Please contact staff.")
+        if table.activation_status != "APPROVED":
+            raise BadRequestError(
+                f"{table.table_number} is waiting for staff activation before orders can be placed."
+            )
 
         if not data.items:
             raise BadRequestError("Your cart is empty. Add at least one item to place an order.")

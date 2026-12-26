@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, Query, status
@@ -5,12 +6,16 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import BadRequestError, NotFoundError
 from app.db.session import get_db
+from app.models.settings import CafeSettings
+from app.models.table import TableActivationStatus
 from app.repositories.menu_repository import MenuRepository
 from app.repositories.order_repository import OrderRepository
 from app.repositories.table_repository import TableRepository
 from app.schemas.menu import CategoryResponse, MenuItemResponse
 from app.schemas.order import OrderCreate, OrderResponse
+from app.schemas.settings import BillSettingsResponse
 from app.schemas.table import TableResponse
+from app.services import notification_service
 from app.services.order_service import OrderService
 from app.services.serializers import serialize_menu_item, serialize_order, serialize_table
 
@@ -22,6 +27,12 @@ def _resolve_qr(qr_identifier: Optional[str], header_qr: Optional[str]) -> str:
     if not value:
         raise BadRequestError("Table QR identifier is required to access order details.")
     return value
+
+
+@router.get("/bill-settings", response_model=BillSettingsResponse)
+def get_public_bill_settings(db: Session = Depends(get_db)):
+    row = db.query(CafeSettings).first()
+    return BillSettingsResponse.model_validate(row) if row else BillSettingsResponse()
 
 
 @router.get("/menu/categories", response_model=list[CategoryResponse])
@@ -56,6 +67,24 @@ def get_table_by_qr(qr_identifier: str, db: Session = Depends(get_db)):
         raise BadRequestError(f"{table.table_number} is currently unavailable.")
     counts = repo.count_active_orders_by_table()
     return serialize_table(table, counts.get(table.id, 0))
+
+
+@router.post("/tables/{qr_identifier}/request-activation", response_model=TableResponse)
+def request_table_activation(qr_identifier: str, db: Session = Depends(get_db)):
+    repo = TableRepository(db)
+    table = repo.get_by_qr(qr_identifier)
+    if not table:
+        raise NotFoundError("Invalid QR code. This table could not be found.")
+    if not table.is_active:
+        raise BadRequestError(f"{table.table_number} is currently unavailable.")
+    counts = repo.count_active_orders_by_table()
+    active_count = counts.get(table.id, 0)
+    if table.activation_status != TableActivationStatus.APPROVED.value:
+        table.activation_status = TableActivationStatus.PENDING.value
+        table.activation_requested_at = datetime.now(timezone.utc)
+        table = repo.update(table)
+        notification_service.notify_table_updated(table, "table.activation_requested", active_count)
+    return serialize_table(table, active_count)
 
 
 @router.get("/tables/{qr_identifier}/orders", response_model=list[OrderResponse])

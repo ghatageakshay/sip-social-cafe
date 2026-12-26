@@ -8,12 +8,14 @@ from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
 from app.core.security import require_roles
 from app.db.session import get_db
 from app.models.order import Order, OrderStaffAssignment, OrderStatus
+from app.models.table import TableActivationStatus
 from app.models.user import User, UserRole
 from app.repositories.order_repository import OrderRepository
 from app.repositories.table_repository import TableRepository
 from app.schemas.order import OrderResponse, RejectOrderRequest, StaffAssignmentRequest
 from app.schemas.user import UserResponse
 from app.schemas.table import TableResponse
+from app.services import notification_service
 from app.services.order_service import OrderService
 from app.services.serializers import serialize_order, serialize_table
 
@@ -223,3 +225,56 @@ def list_staff_tables(
     tables = repo.list_all()
     counts = repo.count_active_orders_by_table()
     return [serialize_table(t, counts.get(t.id, 0)) for t in tables]
+
+
+def _set_table_activation(
+    db: Session,
+    table_id: int,
+    status_value: TableActivationStatus,
+    event: str,
+) -> TableResponse:
+    repo = TableRepository(db)
+    table = repo.get_by_id(table_id)
+    if not table:
+        raise NotFoundError("Table not found.")
+    if not table.is_active and status_value == TableActivationStatus.APPROVED:
+        raise BadRequestError(f"{table.table_number} is inactive and cannot be approved.")
+    table.activation_status = status_value.value
+    if status_value == TableActivationStatus.APPROVED:
+        table.activated_at = datetime.now(timezone.utc)
+    elif status_value == TableActivationStatus.IDLE:
+        table.activation_requested_at = None
+        table.activated_at = None
+    else:
+        table.activated_at = None
+    table = repo.update(table)
+    active_count = repo.count_active_orders_by_table().get(table.id, 0)
+    notification_service.notify_table_updated(table, event, active_count)
+    return serialize_table(table, active_count)
+
+
+@router.patch("/tables/{table_id}/approve", response_model=TableResponse)
+def approve_table(
+    table_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(staff_guard),
+):
+    return _set_table_activation(db, table_id, TableActivationStatus.APPROVED, "table.approved")
+
+
+@router.patch("/tables/{table_id}/decline", response_model=TableResponse)
+def decline_table(
+    table_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(staff_guard),
+):
+    return _set_table_activation(db, table_id, TableActivationStatus.DECLINED, "table.declined")
+
+
+@router.patch("/tables/{table_id}/reset", response_model=TableResponse)
+def reset_table(
+    table_id: int,
+    db: Session = Depends(get_db),
+    _user: User = Depends(staff_guard),
+):
+    return _set_table_activation(db, table_id, TableActivationStatus.IDLE, "table.reset")

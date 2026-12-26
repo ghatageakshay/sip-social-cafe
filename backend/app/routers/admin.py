@@ -16,6 +16,7 @@ from app.models.billing import Bill, PaymentStatus
 from app.models.category import Category
 from app.models.menu import MenuItem
 from app.models.order import Order, OrderItem, OrderStatus
+from app.models.settings import CafeSettings
 from app.models.table import CafeTable
 from app.models.user import User, UserRole
 from app.repositories.billing_repository import BillingRepository
@@ -26,6 +27,7 @@ from app.repositories.user_repository import UserRepository
 from app.schemas.billing import BillResponse
 from app.schemas.menu import CategoryCreate, CategoryResponse, MenuItemCreate, MenuItemResponse, MenuItemUpdate
 from app.schemas.order import OrderResponse
+from app.schemas.settings import BillSettingsResponse, BillSettingsUpdate
 from app.schemas.table import QRGenerateResponse, TableCreate, TableResponse, TableUpdate
 from app.schemas.user import UserCreate, UserResponse, UserUpdate
 from app.services.qr_service import generate_qr_base64
@@ -117,9 +119,14 @@ def get_sales_analytics(
     start_at = datetime.combine(start_day, time.min, tzinfo=timezone.utc)
     end_at = datetime.combine(end_day + timedelta(days=1), time.min, tzinfo=timezone.utc)
     paid_bills = db.scalars(select(Bill).where(
-        Bill.payment_status == PaymentStatus.PAID,
+        Bill.payment_status == PaymentStatus.PAID.value,
         Bill.paid_at >= start_at,
         Bill.paid_at < end_at,
+    )).all()
+    unpaid_bills = db.scalars(select(Bill).where(
+        Bill.payment_status == PaymentStatus.UNPAID.value,
+        Bill.generated_at >= start_at,
+        Bill.generated_at < end_at,
     )).all()
     orders = db.scalars(select(Order).where(
         Order.created_at >= start_at,
@@ -128,14 +135,27 @@ def get_sales_analytics(
     daily = {}
     for offset in range(days):
         day = start_day + timedelta(days=offset)
-        daily[day.isoformat()] = {"date": day.isoformat(), "sales": 0.0, "orders": 0}
+        daily[day.isoformat()] = {"date": day.isoformat(), "sales": 0.0, "orders": 0, "bills": 0}
+
+    method_totals: dict[str, dict] = {}
+    total_tax = 0.0
+    total_discount = 0.0
     for bill in paid_bills:
         paid_at = bill.paid_at
         if paid_at.tzinfo is None:
             paid_at = paid_at.replace(tzinfo=timezone.utc)
         day = paid_at.astimezone(timezone.utc).date().isoformat()
+        amount = float(bill.total_amount)
+        total_tax += float(bill.tax_amount or 0)
+        total_discount += float(bill.discount_amount or 0)
         if day in daily:
-            daily[day]["sales"] += float(bill.total_amount)
+            daily[day]["sales"] += amount
+            daily[day]["bills"] += 1
+        method = (bill.payment_method or "OTHER").upper()
+        bucket = method_totals.setdefault(method, {"method": method, "count": 0, "amount": 0.0})
+        bucket["count"] += 1
+        bucket["amount"] += amount
+
     for order in orders:
         created_at = order.created_at
         if created_at.tzinfo is None:
@@ -143,21 +163,121 @@ def get_sales_analytics(
         day = created_at.astimezone(timezone.utc).date().isoformat()
         if day in daily and order.status not in {OrderStatus.CANCELLED.value, OrderStatus.REJECTED.value}:
             daily[day]["orders"] += 1
+
     item_rows = db.execute(
-        select(OrderItem.item_name, func.sum(OrderItem.quantity).label("quantity"))
+        select(
+            OrderItem.item_name,
+            func.sum(OrderItem.quantity).label("quantity"),
+            func.sum(OrderItem.total_price).label("revenue"),
+        )
         .join(Order, Order.id == OrderItem.order_id)
         .where(Order.created_at >= start_at, Order.created_at < end_at,
                Order.status.notin_([OrderStatus.CANCELLED.value, OrderStatus.REJECTED.value]))
-        .group_by(OrderItem.item_name).order_by(func.sum(OrderItem.quantity).desc()).limit(5)
+        .group_by(OrderItem.item_name)
+        .order_by(func.sum(OrderItem.quantity).desc())
+        .limit(6)
     ).all()
+
+    category_rows = db.execute(
+        select(
+            func.coalesce(Category.name, "Uncategorized").label("category_name"),
+            func.sum(OrderItem.quantity).label("quantity"),
+            func.sum(OrderItem.total_price).label("revenue"),
+        )
+        .join(Order, Order.id == OrderItem.order_id)
+        .outerjoin(MenuItem, MenuItem.id == OrderItem.menu_item_id)
+        .outerjoin(Category, Category.id == MenuItem.category_id)
+        .where(
+            Order.created_at >= start_at,
+            Order.created_at < end_at,
+            Order.status.notin_([OrderStatus.CANCELLED.value, OrderStatus.REJECTED.value]),
+        )
+        .group_by(func.coalesce(Category.name, "Uncategorized"))
+        .order_by(func.sum(OrderItem.total_price).desc())
+    ).all()
+
+    today_key = end_day.isoformat()
+    today_entry = daily.get(today_key, {"sales": 0.0, "bills": 0, "orders": 0})
+    payments_by_method = sorted(
+        [
+            {"method": row["method"], "count": row["count"], "amount": round(row["amount"], 2)}
+            for row in method_totals.values()
+        ],
+        key=lambda r: r["amount"],
+        reverse=True,
+    )
+
     return {
         "days": days,
         "total_sales": round(sum(day["sales"] for day in daily.values()), 2),
         "paid_bills": len(paid_bills),
+        "unpaid_bills": len(unpaid_bills),
+        "unpaid_amount": round(sum(float(b.total_amount) for b in unpaid_bills), 2),
+        "total_tax": round(total_tax, 2),
+        "total_discount": round(total_discount, 2),
+        "today_sales": round(today_entry["sales"], 2),
+        "today_paid_bills": today_entry["bills"],
         "orders": sum(day["orders"] for day in daily.values()),
-        "daily": list(daily.values()),
-        "top_items": [{"name": row.item_name, "quantity": int(row.quantity)} for row in item_rows],
+        "daily": [
+            {
+                "date": d["date"],
+                "sales": round(d["sales"], 2),
+                "orders": d["orders"],
+                "bills": d["bills"],
+            }
+            for d in daily.values()
+        ],
+        "top_items": [
+            {
+                "name": row.item_name,
+                "quantity": int(row.quantity),
+                "revenue": round(float(row.revenue or 0), 2),
+            }
+            for row in item_rows
+        ],
+        "sales_by_category": [
+            {
+                "category": row.category_name,
+                "quantity": int(row.quantity),
+                "revenue": round(float(row.revenue or 0), 2),
+            }
+            for row in category_rows
+        ],
+        "payments_by_method": payments_by_method,
     }
+
+
+@router.get("/bill-settings", response_model=BillSettingsResponse)
+def get_bill_settings(
+    db: Session = Depends(get_db),
+    _admin: User = Depends(admin_guard),
+):
+    row = db.query(CafeSettings).first()
+    return BillSettingsResponse.model_validate(row) if row else BillSettingsResponse()
+
+
+@router.put("/bill-settings", response_model=BillSettingsResponse)
+def update_bill_settings(
+    payload: BillSettingsUpdate,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(admin_guard),
+):
+    row = db.query(CafeSettings).first()
+    if not row:
+        row = CafeSettings()
+        db.add(row)
+    row.cafe_name = payload.cafe_name.strip()
+    row.receipt_title = payload.receipt_title.strip()
+    row.gstin = payload.gstin.strip() if payload.gstin else None
+    row.tax_label = payload.tax_label.strip()
+    row.footer_line_1 = payload.footer_line_1.strip()
+    row.footer_line_2 = payload.footer_line_2.strip() if payload.footer_line_2 else None
+    row.show_bill_number = payload.show_bill_number
+    row.show_gstin = payload.show_gstin
+    row.show_payment_method = payload.show_payment_method
+    db.commit()
+    db.refresh(row)
+    return BillSettingsResponse.model_validate(row)
 
 
 # ---------- Categories & Menu ----------

@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 
 import app.models  # noqa: F401 - register all ORM models on Base metadata
 from app.core.config import settings
@@ -15,10 +15,35 @@ from app.routers import admin, auth, billing, customer, kitchen, menu, orders, s
 from app.websocket.manager import manager
 
 
+def _ensure_table_activation_columns() -> None:
+    inspector = inspect(engine)
+    if "cafe_tables" not in inspector.get_table_names():
+        return
+    existing = {col["name"] for col in inspector.get_columns("cafe_tables")}
+    statements = []
+    if "activation_status" not in existing:
+        statements.append(
+            "ALTER TABLE cafe_tables ADD COLUMN activation_status VARCHAR(20) NOT NULL DEFAULT 'IDLE'"
+        )
+    if "activation_requested_at" not in existing:
+        statements.append(
+            "ALTER TABLE cafe_tables ADD COLUMN activation_requested_at TIMESTAMP WITH TIME ZONE"
+        )
+    if "activated_at" not in existing:
+        statements.append(
+            "ALTER TABLE cafe_tables ADD COLUMN activated_at TIMESTAMP WITH TIME ZONE"
+        )
+    if statements:
+        with engine.begin() as conn:
+            for stmt in statements:
+                conn.execute(text(stmt))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     manager.set_event_loop(asyncio.get_running_loop())
     Base.metadata.create_all(bind=engine)
+    _ensure_table_activation_columns()
     if settings.SEED_DEMO_DATA:
         db = SessionLocal()
         try:

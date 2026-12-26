@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Info, Minus, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react'
 import { customerApi } from '../../api/services'
 import { extractErrorMessage, resolveImageUrl } from '../../api/client'
 import ItemCustomizeModal from '../../components/customer/ItemCustomizeModal'
+import TableWaitingScreen from '../../components/customer/TableWaitingScreen'
+import { useWebSocket } from '../../hooks/useWebSocket'
 import { applyFoodImageFallback } from '../../utils/foodImageFallback'
 import BrandLoader from '../../components/common/BrandLoader'
 import BrandTicker from '../../components/common/BrandTicker'
@@ -42,19 +44,73 @@ export default function CustomerMenu() {
   const [busy, setBusy] = useState(false)
   const [customizing, setCustomizing] = useState(null)
   const [infoItemId, setInfoItemId] = useState(null)
+  const [requestBusy, setRequestBusy] = useState(false)
+
+  const requestActivation = useCallback(async () => {
+    setRequestBusy(true)
+    setError('')
+    try {
+      const updated = await customerApi.requestTableActivation(qrId)
+      setTable(updated)
+    } catch (err) {
+      setError(extractErrorMessage(err))
+    } finally {
+      setRequestBusy(false)
+    }
+  }, [qrId])
 
   useEffect(() => {
     let active = true
-    Promise.all([customerApi.getTable(qrId), customerApi.getCategories(), customerApi.getMenu({ include_unavailable: false })])
-      .then(([nextTable, nextCategories, nextItems]) => {
+    setTable(null)
+    setItems([])
+    setCategories([])
+    setError('')
+    customerApi.getTable(qrId)
+      .then(async (nextTable) => {
         if (!active) return
-        setTable(nextTable)
+        if (nextTable.activation_status === 'IDLE') {
+          try {
+            const requested = await customerApi.requestTableActivation(qrId)
+            if (active) setTable(requested)
+            return
+          } catch (err) {
+            if (active) setError(extractErrorMessage(err))
+          }
+        }
+        if (active) setTable(nextTable)
+      })
+      .catch((err) => active && setError(extractErrorMessage(err)))
+    return () => { active = false }
+  }, [qrId])
+
+  useEffect(() => {
+    if (!table || table.activation_status !== 'APPROVED' || items.length > 0) return
+    let active = true
+    Promise.all([customerApi.getCategories(), customerApi.getMenu({ include_unavailable: false })])
+      .then(([nextCategories, nextItems]) => {
+        if (!active) return
         setCategories(nextCategories)
         setItems(nextItems.filter((item) => item.is_available))
       })
       .catch((err) => active && setError(extractErrorMessage(err)))
     return () => { active = false }
-  }, [qrId])
+  }, [table, items.length])
+
+  useWebSocket(`/ws/table/${encodeURIComponent(qrId)}`, {
+    onMessage: (message) => {
+      if (message.event?.startsWith('table.') && message.data?.qr_code_identifier === qrId) {
+        setTable(message.data)
+      }
+    },
+  })
+
+  useEffect(() => {
+    if (!table || table.activation_status === 'APPROVED') return
+    const timer = window.setInterval(() => {
+      customerApi.getTable(qrId).then(setTable).catch(() => {})
+    }, 4000)
+    return () => window.clearInterval(timer)
+  }, [table, qrId])
 
   const visible = useMemo(() => items.filter((item) => (category === 'All' || item.category_name === category) && `${item.name} ${item.description}`.toLowerCase().includes(search.toLowerCase())), [items, category, search])
   const count = cart.reduce((sum, item) => sum + item.quantity, 0)
@@ -88,7 +144,10 @@ export default function CustomerMenu() {
   }
 
   if (error && !table) return <main className="customer invalid">{error}<p><Link to="/">Return home</Link></p></main>
-  if (!table) return <BrandLoader message="Preparing your table menu…" />
+  if (!table) return <BrandLoader message="Checking your table…" />
+  if (table.activation_status !== 'APPROVED') {
+    return <TableWaitingScreen table={table} busy={requestBusy} error={error} onRetry={requestActivation} />
+  }
   return (
     <main className="customer">
       <header className="customer-header"><Link className="brand" to="/"><div className="brand-mark">S</div><div><strong>SIP &amp; SOCIAL</strong><span>SIP | SOCIALIZE | SAVOUR</span></div></Link><div className="customer-table-label">Your table <strong>{table.table_number}</strong></div><button className="cart-button" onClick={() => setCartOpen(true)}><ShoppingBag /><b>{count}</b></button></header><BrandTicker />
